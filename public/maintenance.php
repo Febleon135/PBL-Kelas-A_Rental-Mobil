@@ -234,7 +234,7 @@ $sql_filter = ($filter_status === 'selesai') ? "WHERE mn.status_maintenance = 's
                                   <input type="hidden" name="id_maintenance" value="<?php echo $row['id_maintenance']; ?>">
                                   <input type="hidden" name="keterangan" value="<?php echo htmlspecialchars($row['keterangan']); ?> - (FINAL)">
                                   
-                                  <input type="number" name="biaya_service" required min="0" placeholder="Rp Biaya..." class="text-xs p-1 rounded border border-green-300 dark:bg-gray-700 w-24 focus:border-green-500 dark:text-white">
+                                  <input type="number" name="biaya_service" required min="0" placeholder="Rp Biaya..." class="text-xs p-1.5 rounded border border-green-300 dark:bg-gray-700 w-32 focus:border-green-500 dark:text-white" style="min-height: 32px;">
                                   <button type="submit" name="proses_selesai_maintenance" class="px-3 py-1 text-[10px] font-bold text-white bg-green-600 rounded hover:bg-green-700 transition-colors whitespace-nowrap">✔ Finish</button>
                                 </form>
                               </div>
@@ -302,7 +302,7 @@ $sql_filter = ($filter_status === 'selesai') ? "WHERE mn.status_maintenance = 's
     class="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 p-4"
     style="z-index: 9999; backdrop-filter: blur(4px);">
     
-    <div @click.away="isAddOpen = false" class="w-full max-w-md bg-white dark:bg-gray-800 rounded-2xl p-6 shadow-2xl border border-gray-100 dark:border-gray-700 cursor-default overflow-visible" role="dialog">
+    <div @click.away="isAddOpen = false" class="w-full max-w-lg bg-white dark:bg-gray-800 rounded-2xl p-6 shadow-2xl border border-gray-100 dark:border-gray-700 cursor-default overflow-visible" role="dialog">
       
       <header class="flex justify-between items-center border-b pb-3 mb-5 dark:border-gray-700">
         <h3 class="font-bold text-gray-800 dark:text-gray-200 uppercase tracking-wider text-sm">Masukan Unit ke Bengkel</h3>
@@ -356,6 +356,6 @@ $sql_filter = ($filter_status === 'selesai') ? "WHERE mn.status_maintenance = 's
       });
     });
   </script>
-
+  <?php include 'components/ai_chatbot.php'; ?>
 </body>
 </html>

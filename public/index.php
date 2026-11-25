@@ -34,18 +34,75 @@ $r_mobil_rented = mysqli_fetch_assoc($q_mobil_rented);
 $q_sewa_done = mysqli_query($conn, "SELECT COUNT(*) as total FROM transaksi_rental WHERE status_sewa = 'Selesai'");
 $r_sewa_done = mysqli_fetch_assoc($q_sewa_done);
 
-// Calculate financial metrics based on user roles
+// Calculate financial metrics & chart data based on user roles
 $total_denda = 0;
 $total_omzet = 0;
+$chart_rev_labels = [];
+$chart_rev_data = [];
+$chart_fleet_labels = [];
+$chart_fleet_data = [];
 
 if ($_SESSION['role'] === 'owner' || $_SESSION['role'] === 'admin') {
-  $q_denda = mysqli_query($conn, "SELECT SUM(biaya_denda) as total FROM denda_kerusakan");
+  $q_denda = mysqli_query($conn, "SELECT SUM(CAST(letak_kerusakan AS UNSIGNED)) as total FROM denda_kerusakan");
   $r_denda = mysqli_fetch_assoc($q_denda);
   $total_denda = $r_denda['total'] ?? 0;
 
   $q_omzet = mysqli_query($conn, "SELECT SUM(total_biaya) as total FROM transaksi_rental WHERE status_sewa = 'Selesai'");
   $r_omzet = mysqli_fetch_assoc($q_omzet);
   $total_omzet = $r_omzet['total'] ?? 0;
+
+  // 1. Data Grafik Tren Pendapatan Bulanan (6 Bulan Terakhir yang memiliki transaksi)
+  $q_trend = mysqli_query($conn, "
+    SELECT 
+      DATE_FORMAT(tanggal_sewa, '%b %Y') as bulan_label,
+      DATE_FORMAT(tanggal_sewa, '%Y-%m') as bulan_urut,
+      SUM(total_biaya) as omzet_bulanan
+    FROM transaksi_rental
+    WHERE status_sewa = 'Selesai'
+    GROUP BY bulan_urut, bulan_label
+    ORDER BY bulan_urut DESC
+    LIMIT 6
+  ");
+  $temp_rev = [];
+  if ($q_trend) {
+    while ($row_t = mysqli_fetch_assoc($q_trend)) {
+      $temp_rev[] = $row_t;
+    }
+  }
+  // Balik urutan agar dari bulan terlama ke terbaru (kiri ke kanan)
+  $temp_rev = array_reverse($temp_rev);
+  foreach ($temp_rev as $tr) {
+    $chart_rev_labels[] = $tr['bulan_label'];
+    $chart_rev_data[] = (int)$tr['omzet_bulanan'];
+  }
+
+  // 2. Data Grafik Utilisasi Armada (Best-Seller vs Jarang Keluar)
+  $q_util = mysqli_query($conn, "
+    SELECT 
+      CONCAT(m.merk, ' ', m.tipe) as nama_unit,
+      COUNT(t.id_transaksi) as total_disewa
+    FROM mobil m
+    LEFT JOIN transaksi_rental t ON m.id_mobil = t.id_mobil AND t.status_sewa != 'Dibatalkan'
+    GROUP BY m.merk, m.tipe
+    ORDER BY total_disewa DESC
+  ");
+  if ($q_util) {
+    $counter = 0;
+    $lainnya_total = 0;
+    while ($row_u = mysqli_fetch_assoc($q_util)) {
+      if ($counter < 5) {
+        $chart_fleet_labels[] = $row_u['nama_unit'];
+        $chart_fleet_data[] = (int)$row_u['total_disewa'];
+      } else {
+        $lainnya_total += (int)$row_u['total_disewa'];
+      }
+      $counter++;
+    }
+    if ($lainnya_total > 0 || $counter > 5) {
+      $chart_fleet_labels[] = 'Unit Lainnya (Jarang Sewa)';
+      $chart_fleet_data[] = $lainnya_total;
+    }
+  }
 }
 
 // Pagination logic for recent transactions table
@@ -166,6 +223,62 @@ $total_halaman = ceil($total_semua_transaksi / $batas_data);
 
           </div>
 
+          <?php if ($_SESSION['role'] === 'owner' || $_SESSION['role'] === 'admin'): ?>
+            <!-- ==========================================
+                 VISUALISASI ANALITIK (OWNER & ADMIN)
+                 ========================================== -->
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="text-sm font-bold text-gray-800 dark:text-gray-200 uppercase tracking-widest border-l-4 border-purple-600 pl-3">
+                Visualisasi Kinerja & Utilisasi Armada
+              </h3>
+              <span class="text-[11px] font-semibold text-gray-400 dark:text-gray-500">
+                Real-Time Business Intelligence
+              </span>
+            </div>
+
+            <div class="grid gap-6 mb-10 md:grid-cols-2">
+              <!-- Grafik 1: Line Area Chart Tren Pendapatan Bulanan -->
+              <div class="min-w-0 p-6 bg-white rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm dark:bg-gray-800 flex flex-col justify-between">
+                <div>
+                  <div class="flex items-center justify-between mb-1">
+                    <h4 class="font-bold text-gray-800 dark:text-gray-200 text-sm">
+                      Tren Pendapatan Bulanan
+                    </h4>
+                    <span class="px-2.5 py-0.5 text-[10px] font-bold text-purple-700 bg-purple-100 dark:text-purple-300 dark:bg-purple-900/50 rounded-full uppercase">
+                      6 Bulan Terakhir
+                    </span>
+                  </div>
+                  <p class="text-xs text-gray-400 dark:text-gray-500 mb-4">
+                    Perbandingan total omzet dari transaksi sewa berstatus selesai
+                  </p>
+                </div>
+                <div class="relative w-full" style="height: 250px;">
+                  <canvas id="revenueChart"></canvas>
+                </div>
+              </div>
+
+              <!-- Grafik 2: Doughnut Chart Utilisasi Armada -->
+              <div class="min-w-0 p-6 bg-white rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm dark:bg-gray-800 flex flex-col justify-between">
+                <div>
+                  <div class="flex items-center justify-between mb-1">
+                    <h4 class="font-bold text-gray-800 dark:text-gray-200 text-sm">
+                      Proporsi Utilisasi Armada
+                    </h4>
+                    <span class="px-2.5 py-0.5 text-[10px] font-bold text-blue-700 bg-blue-100 dark:text-blue-300 dark:bg-blue-900/50 rounded-full uppercase">
+                      Best-Seller vs Garasi
+                    </span>
+                  </div>
+                  <p class="text-xs text-gray-400 dark:text-gray-500 mb-4">
+                    Distribusi frekuensi penyewaan berdasarkan tipe kendaraan
+                  </p>
+                </div>
+                <div class="relative w-full" style="height: 250px;">
+                  <canvas id="fleetChart"></canvas>
+                </div>
+              </div>
+            </div>
+          <?php endif; ?>
+
           <div class="flex items-center justify-between mb-4 mt-2">
             <h3 class="text-sm font-bold text-gray-800 dark:text-gray-200 uppercase tracking-widest border-l-4 border-blue-500 pl-3">
               Radar Unit Keluar (Belum Kembali)
@@ -266,15 +379,15 @@ $total_halaman = ceil($total_semua_transaksi / $batas_data);
 
                       $status_sewa = strtolower($row['status_sewa']);
                       if ($status_sewa === 'disewakan' || $status_sewa === 'berjalan') {
-                        $badge_class = "text-blue-700 bg-blue-100 dark:text-white dark:bg-blue-600";
+                        $badge_class = "text-blue-700 bg-blue-100 dark:text-blue-100 dark:bg-blue-500";
                       } elseif ($status_sewa === 'booking') {
-                        $badge_class = "text-yellow-700 bg-yellow-100 dark:text-white dark:bg-yellow-600";
+                        $badge_class = "text-orange-700 bg-orange-100 dark:text-orange-100 dark:bg-orange-500";
                       } elseif ($status_sewa === 'selesai') {
-                        $badge_class = "text-green-700 bg-green-100 dark:text-white dark:bg-green-600";
+                        $badge_class = "text-green-700 bg-green-100 dark:text-green-100 dark:bg-green-700";
                       } elseif ($status_sewa === 'dibatalkan') {
-                        $badge_class = "text-red-700 bg-red-100 dark:text-white dark:bg-red-600";
+                        $badge_class = "text-red-700 bg-red-100 dark:text-red-100 dark:bg-red-700";
                       } else {
-                        $badge_class = "text-gray-700 bg-gray-100 dark:text-white dark:bg-gray-600";
+                        $badge_class = "text-gray-700 bg-gray-100 dark:text-gray-100 dark:bg-gray-700";
                       }
                   ?>
                       <tr class="hover:bg-gray-50 dark:hover:bg-gray-900/50 transition-colors">
@@ -354,6 +467,145 @@ $total_halaman = ceil($total_semua_transaksi / $batas_data);
       </main>
     </div>
   </div>
+
+  <?php include 'components/ai_chatbot.php'; ?>
+
+  <?php if ($_SESSION['role'] === 'owner' || $_SESSION['role'] === 'admin'): ?>
+    <!-- Inisialisasi Grafik Analitik Chart.js (Owner & Admin) -->
+    <script>
+      document.addEventListener("DOMContentLoaded", function() {
+        const revLabels = <?php echo json_encode($chart_rev_labels); ?>;
+        const revData = <?php echo json_encode($chart_rev_data); ?>;
+        const fleetLabels = <?php echo json_encode($chart_fleet_labels); ?>;
+        const fleetData = <?php echo json_encode($chart_fleet_data); ?>;
+
+        // 1. Line Area Chart: Tren Pendapatan Bulanan
+        const revCanvas = document.getElementById('revenueChart');
+        if (revCanvas && typeof Chart !== 'undefined') {
+          const ctxRev = revCanvas.getContext('2d');
+          const gradientRev = ctxRev.createLinearGradient(0, 0, 0, 230);
+          gradientRev.addColorStop(0, 'rgba(126, 58, 242, 0.35)');
+          gradientRev.addColorStop(1, 'rgba(126, 58, 242, 0.0)');
+
+          new Chart(ctxRev, {
+            type: 'line',
+            data: {
+              labels: revLabels.length ? revLabels : ['Belum Ada Data'],
+              datasets: [{
+                label: 'Total Omzet (Rp)',
+                data: revData.length ? revData : [0],
+                backgroundColor: gradientRev,
+                borderColor: '#7e3af2',
+                borderWidth: 3,
+                pointBackgroundColor: '#ffffff',
+                pointBorderColor: '#7e3af2',
+                pointBorderWidth: 2,
+                pointRadius: 4,
+                pointHoverRadius: 6,
+                fill: true,
+                lineTension: 0.35
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              legend: {
+                display: false
+              },
+              tooltips: {
+                mode: 'index',
+                intersect: false,
+                callbacks: {
+                  label: function(tooltipItem) {
+                    return ' Omzet: Rp ' + Number(tooltipItem.yLabel).toLocaleString('id-ID');
+                  }
+                }
+              },
+              scales: {
+                xAxes: [{
+                  gridLines: {
+                    display: false
+                  },
+                  ticks: {
+                    fontColor: '#9ca3af',
+                    fontSize: 11
+                  }
+                }],
+                yAxes: [{
+                  gridLines: {
+                    color: 'rgba(156, 163, 175, 0.15)',
+                    borderDash: [4, 4]
+                  },
+                  ticks: {
+                    beginAtZero: true,
+                    fontColor: '#9ca3af',
+                    fontSize: 11,
+                    callback: function(value) {
+                      if (value >= 1000000) {
+                        return 'Rp ' + (value / 1000000).toFixed(1).replace(/\.0$/, '') + ' Jt';
+                      }
+                      return 'Rp ' + Number(value).toLocaleString('id-ID');
+                    }
+                  }
+                }]
+              }
+            }
+          });
+        }
+
+        // 2. Doughnut Chart: Proporsi Utilisasi Armada
+        const fleetCanvas = document.getElementById('fleetChart');
+        if (fleetCanvas && typeof Chart !== 'undefined') {
+          const ctxFleet = fleetCanvas.getContext('2d');
+          new Chart(ctxFleet, {
+            type: 'doughnut',
+            data: {
+              labels: fleetLabels.length ? fleetLabels : ['Belum Ada Unit'],
+              datasets: [{
+                data: fleetData.length ? fleetData : [1],
+                backgroundColor: [
+                  '#7e3af2', // Ungu Utama (Best-Seller #1)
+                  '#1c64f2', // Biru (#2)
+                  '#0694a2', // Teal (#3)
+                  '#10b981', // Hijau (#4)
+                  '#f59e0b', // Oranye (#5)
+                  '#9ca3af'  // Abu-abu (Unit Lainnya / Jarang Keluar)
+                ],
+                borderWidth: 2,
+                borderColor: '#ffffff'
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              cutoutPercentage: 68,
+              legend: {
+                display: true,
+                position: 'right',
+                labels: {
+                  boxWidth: 12,
+                  padding: 14,
+                  fontColor: '#9ca3af',
+                  fontSize: 11
+                }
+              },
+              tooltips: {
+                callbacks: {
+                  label: function(tooltipItem, data) {
+                    const label = data.labels[tooltipItem.index] || '';
+                    const val = data.datasets[0].data[tooltipItem.index] || 0;
+                    const total = data.datasets[0].data.reduce((a, b) => a + b, 0);
+                    const pct = total > 0 ? Math.round((val / total) * 100) : 0;
+                    return ' ' + label + ': ' + val + 'x disewa (' + pct + '%)';
+                  }
+                }
+              }
+            }
+          });
+        }
+      });
+    </script>
+  <?php endif; ?>
 </body>
 
 </html>

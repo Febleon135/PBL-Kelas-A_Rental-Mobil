@@ -318,7 +318,7 @@ $total_halaman = ceil($total_mobil / $batas_data);
             <div class="bg-white dark:bg-gray-800 p-4 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 mb-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4 w-full">
 
               <form action="mobil.php" method="GET" class="flex flex-wrap items-center gap-2 m-0 p-0 w-full md:w-auto">
-                <input type="text" name="search" value="<?php echo htmlspecialchars($search_keyword); ?>" placeholder="Cari unit / plat..." class="text-xs p-2.5 w-36 rounded-lg border bg-gray-50 dark:bg-gray-700 dark:text-gray-100 focus:outline-none focus:border-purple-400 border-gray-200 dark:border-gray-600" />
+                <input type="text" name="search" value="<?php echo htmlspecialchars($search_keyword); ?>" placeholder="Cari unit / plat..." class="text-xs p-2.5 w-48 rounded-lg border bg-gray-50 dark:bg-gray-700 dark:text-gray-100 focus:outline-none focus:border-purple-400 border-gray-200 dark:border-gray-600" />
 
                 <select name="filter_kategori" class="text-xs p-2.5 rounded-lg border bg-gray-50 dark:bg-gray-700 dark:text-gray-100 focus:outline-none focus:border-purple-400 border-gray-200 dark:border-gray-600">
                   <option value="">-- Kategori --</option>
@@ -695,7 +695,7 @@ $total_halaman = ceil($total_mobil / $batas_data);
       </form>
     </div>
   </div>
-
+  <?php include 'components/ai_chatbot.php'; ?>
 </body>
 
 </html>

@@ -82,7 +82,7 @@ if (isset($_GET['search']) && !empty($_GET['search'])) {
         <div class="container px-6 mx-auto grid">
 
           <h2 class="my-6 text-2xl font-semibold text-gray-700 dark:text-gray-200">
-            Manajemen Pengguna (Hak Akses Owner)
+            Manajemen Pengguna
           </h2>
 
           <?php if (isset($_GET['status'])): ?>
@@ -208,7 +208,7 @@ if (isset($_GET['search']) && !empty($_GET['search'])) {
         <button @click="isModalOpen = false" class="text-gray-400 hover:text-gray-600">✕</button>
       </header>
 
-      <form action="pengguna.php" method="POST" class="space-y-4 text-xs">
+      <form action="pengguna.php" method="POST" class="space-y-4 text-sm">
         <label class="block">
           <span class="text-gray-700 dark:text-gray-400 font-medium">Nama Lengkap Karyawan</span>
           <input type="text" name="nama_pengguna" required placeholder="Contoh: Febrianus Leon" class="block w-full mt-1 p-2 rounded border dark:bg-gray-700 dark:text-gray-100 focus:border-purple-400 focus:outline-none" />
@@ -232,13 +232,13 @@ if (isset($_GET['search']) && !empty($_GET['search'])) {
           </select>
         </label>
 
-        <div class="flex justify-end space-x-2 pt-4 border-t dark:border-gray-700">
-          <button type="button" @click="isModalOpen = false" class="px-4 py-2 text-xs font-semibold text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200">Batal</button>
-          <button type="submit" name="tambah_user" class="px-4 py-2 text-xs font-semibold text-white bg-purple-600 rounded-lg hover:bg-purple-700 shadow">Simpan & Daftarkan</button>
+        <div class="flex justify-end space-x-3 pt-4 border-t dark:border-gray-700">
+          <button type="button" @click="isModalOpen = false" class="px-5 py-2.5 text-sm font-bold text-gray-600 bg-gray-100 rounded-lg hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300">Batal</button>
+          <button type="submit" name="tambah_user" class="px-5 py-2.5 text-sm font-bold text-white bg-purple-600 rounded-lg hover:bg-purple-700 shadow-md">Simpan & Daftarkan</button>
         </div>
       </form>
 
     </div>
   </div>
-
+  <?php include 'components/ai_chatbot.php'; ?>
 </body>

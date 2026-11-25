@@ -520,6 +520,7 @@ if ($total_pages < 1) $total_pages = 1;
       }, 1000);
     }
   </script>
+  <?php include 'components/ai_chatbot.php'; ?>
 </body>
 
 </html>

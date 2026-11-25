@@ -407,9 +407,9 @@ while ($row = mysqli_fetch_assoc($q_rental)) {
               <span class="col-span-2 sm:mt-0 sm:justify-end flex">
                 <nav aria-label="Table navigation">
                   <ul class="inline-flex items-center space-x-1">
-                    <li><a href="penyewaan.php?page=<?php echo max(1, $page - 1); ?>&search=urlencode($search)" class="px-3 py-1 rounded-md rounded-l-lg hover:bg-gray-100 dark:hover:bg-gray-700 <?php if ($page <= 1) echo 'pointer-events-none opacity-50'; ?>">Prev</a></li>
+                    <li><a href="penyewaan.php?page=<?php echo max(1, $page - 1); ?>&search=<?php echo urlencode($search); ?>" class="px-3 py-1 rounded-md rounded-l-lg hover:bg-gray-100 dark:hover:bg-gray-700 <?php if ($page <= 1) echo 'pointer-events-none opacity-50'; ?>">Prev</a></li>
                     <li><span class="px-3 py-1 text-white bg-purple-600 border border-purple-600 rounded-md"><?php echo $page; ?> / <?php echo $total_pages; ?></span></li>
-                    <li><a href="penyewaan.php?page=<?php echo min($total_pages, $page + 1); ?>&search=urlencode($search)" class="px-3 py-1 rounded-md rounded-r-lg hover:bg-gray-100 dark:hover:bg-gray-700 <?php if ($page >= $total_pages) echo 'pointer-events-none opacity-50'; ?>">Next</a></li>
+                    <li><a href="penyewaan.php?page=<?php echo min($total_pages, $page + 1); ?>&search=<?php echo urlencode($search); ?>" class="px-3 py-1 rounded-md rounded-r-lg hover:bg-gray-100 dark:hover:bg-gray-700 <?php if ($page >= $total_pages) echo 'pointer-events-none opacity-50'; ?>">Next</a></li>
                   </ul>
                 </nav>
               </span>
@@ -524,5 +524,6 @@ while ($row = mysqli_fetch_assoc($q_rental)) {
       });
     });
   </script>
+  <?php include 'components/ai_chatbot.php'; ?>
 </body>
 </html>
