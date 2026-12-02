@@ -11,8 +11,8 @@ if (!isset($_SESSION['username'])) {
     exit;
 }
 
-$role_user = $_SESSION['role'] ?? 'staff';
-$nama_user = $_SESSION['nama_pengguna'] ?? 'Staf';
+$role_user =$_SESSION['role'] ?? 'staff';
+$nama_user =$_SESSION['nama_pengguna'] ?? 'Staf';
 session_write_close();
 
 $pertanyaan = trim($_POST['pertanyaan'] ?? '');
@@ -24,11 +24,10 @@ if (empty($pertanyaan)) {
 // ==========================================
 // GUARDRAIL HAK AKSES (ROLE-BASED ACCESS CONTROL)
 // ==========================================
-if ($role_user === 'staff') {
-    $kata_terlarang = ['omzet', 'laba', 'profit', 'pendapatan', 'pemasukan', 'keuangan', 'finansial', 'untung'];
+if ($role_user === 'staff') {$kata_terlarang = ['omzet', 'laba', 'profit', 'pendapatan', 'pemasukan', 'keuangan', 'finansial', 'untung'];
     $pertanyaan_lower = strtolower($pertanyaan);
-    foreach ($kata_terlarang as $kt) {
-        if (strpos($pertanyaan_lower, $kt) !== false) {
+    foreach ($kata_terlarang as$kt) {
+        if (strpos($pertanyaan_lower,$kt) !== false) {
             echo json_encode([
                 'jawaban' => '🔒 **Akses Dibatasi:** Maaf, Anda login dengan otoritas **Staff Operasional**. Data rekapitulasi omzet, pendapatan, dan laba bersih perusahaan hanya dapat diakses oleh **Owner** dan **Admin**.'
             ]);
@@ -37,11 +36,17 @@ if ($role_user === 'staff') {
     }
 }
 
-$api_key = $gemini_api_key ?? '';
+$api_key =$gemini_api_key ?? '';
 $url_agent1_sql = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=' . $api_key;
+$url_agent2_bi  = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=' . $api_key;
+
+// Mode pengujian:
+// 'gemini_sql_ollama_bi' = alur awal (Gemini SQL -> MySQL -> Ollama analisis/saran)
+// 'ollama_sql_gemini_bi' = tukar fungsi (Ollama SQL -> MySQL -> Gemini analisis/saran)
+$mode_ai = 'ollama_sql_gemini_bi';
 
 // ==========================================
-// AGEN 1: DATA RETRIEVER (GOOGLE GEMINI CLOUD)
+// AGEN 1: DATA RETRIEVER (SQL GENERATOR)
 // ==========================================
 $skema_db = "
 1. Tabel 'mobil' (id_mobil, id_kategori, merk, tipe, nomor_polisi, tahun, pajak, warna, harga_sewa_per_hari, kapasitas, status_mobil ['Tersedia','Disewa','Persiapan Unit','Maintenance'], gambar)
@@ -69,14 +74,22 @@ $prompt_sql = "Kamu adalah Agen 1 (Pakar SQL MySQL). Ini skema database lengkap 
 Buatkan 1 query SQL SELECT MySQL yang paling akurat untuk menjawab pertanyaan ini: '" . $pertanyaan . "'
 ATURAN WAJIB: Hanya balas dengan query SQL SELECT murni. Jangan pakai markdown ```sql. Tidak boleh ada teks penjelasan apa pun.";
 
-$response_sql = kirim_ke_gemini($url_agent1_sql, $prompt_sql);
-
-if (isset($response_sql['error'])) {
-    echo json_encode(['jawaban' => '🚨 Error Agen 1 (Gemini): ' . ($response_sql['error']['message'] ?? 'API Ditolak')]);
-    exit;
+if ($mode_ai === 'ollama_sql_gemini_bi') {
+    $res_sql = kirim_ke_ollama($prompt_sql, 'llama3.2');
+    if (isset($res_sql['error'])) {
+        echo json_encode(['jawaban' => '🚨 Error Agen 1 (Ollama): ' . $res_sql['error']['message']]);
+        exit;
+    }
+    $query_sql = trim($res_sql['response'] ?? '');
+} else {
+    $response_sql = kirim_ke_gemini($url_agent1_sql, $prompt_sql);
+    if (isset($response_sql['error'])) {
+        echo json_encode(['jawaban' => '🚨 Error Agen 1 (Gemini): ' . ($response_sql['error']['message'] ?? 'API Ditolak')]);
+        exit;
+    }
+    $query_sql = trim($response_sql['candidates'][0]['content']['parts'][0]['text'] ?? '');
 }
 
-$query_sql = trim($response_sql['candidates'][0]['content']['parts'][0]['text'] ?? '');
 $query_sql = trim(str_replace(['```sql', '```'], '', $query_sql));
 
 // ==========================================
@@ -84,7 +97,6 @@ $query_sql = trim(str_replace(['```sql', '```'], '', $query_sql));
 // ==========================================
 $conn_ai = @mysqli_connect("127.0.0.1", "ai_reader", "rahasia_ai_123", "db_wheelsrent");
 if (!$conn_ai) {
-    // Fallback ke koneksi root lokal jika user ai_reader belum aktif
     $conn_ai = @mysqli_connect("localhost", "root", "", "db_wheelsrent");
 }
 
@@ -100,7 +112,7 @@ if ($hasil_db && $hasil_db !== true) {
 }
 
 // ==========================================
-// AGEN 2: SOLUTION ANALYST (OLLAMA LLAMA LOKAL)
+// AGEN 2: SOLUTION ANALYST (ANALISIS & SARAN)
 // ==========================================
 if (count($data_mentah) > 20) {
     $data_mentah = array_slice($data_mentah, 0, 20);
@@ -119,20 +131,28 @@ ATURAN KETAT:
 Pertanyaan Pengguna: '" . $pertanyaan . "'
 Data Real-Time dari Database: " . $data_json;
 
-// Gunakan fungsi Ollama untuk Agen 2
-$response_analyst = kirim_ke_ollama($prompt_analyst, 'llama3.2');
-
-if (isset($response_analyst['error'])) {
-    echo json_encode([
-        'jawaban' => '🚨 Error Agen 2 (Ollama): ' . $response_analyst['error']['message'],
-        'query_debug' => $query_sql
-    ]);
-    exit;
+if ($mode_ai === 'ollama_sql_gemini_bi') {
+    $res_bi = kirim_ke_gemini($url_agent2_bi, $prompt_analyst);
+    if (isset($res_bi['error'])) {
+        echo json_encode([
+            'jawaban' => '🚨 Error Agen 2 (Gemini): ' . ($res_bi['error']['message'] ?? 'API Ditolak'),
+            'query_debug' => $query_sql
+        ]);
+        exit;
+    }
+    $jawaban_akhir = trim($res_bi['candidates'][0]['content']['parts'][0]['text'] ?? 'Maaf, Agen 2 gagal memproses analisis.');
+} else {
+    $response_analyst = kirim_ke_ollama($prompt_analyst, 'llama3.2');
+    if (isset($response_analyst['error'])) {
+        echo json_encode([
+            'jawaban' => '🚨 Error Agen 2 (Ollama): ' . $response_analyst['error']['message'],
+            'query_debug' => $query_sql
+        ]);
+        exit;
+    }
+    $jawaban_akhir = $response_analyst['response'] ?? 'Maaf, Agen 2 lokal kesulitan memproses solusi.';
 }
 
-$jawaban_akhir = $response_analyst['response'] ?? 'Maaf, Agen 2 lokal kesulitan memproses solusi.';
-
-// Kirim ke Frontend
 echo json_encode([
     'jawaban' => $jawaban_akhir, 
     'query_debug' => $query_sql
@@ -151,15 +171,19 @@ function kirim_ke_gemini($url, $prompt, $maksimal_coba = 2) {
         curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($data));
         curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
         curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 30);
 
         $response = curl_exec($ch);
         $curl_err = curl_error($ch);
         curl_close($ch);
-        
+
         if ($curl_err) return ['error' => ['message' => 'cURL Error: ' . $curl_err]];
         $hasil = json_decode($response, true);
-        if (isset($hasil['error']) && strpos(strtolower($hasil['error']['message']), 'high demand') !== false) {
-            if ($i < $maksimal_coba) { sleep(2); continue; } 
+        if (!is_array($hasil)) {
+            return ['error' => ['message' => 'Respons Gemini bukan JSON: ' . substr((string)$response, 0, 200)]];
+        }
+        if (isset($hasil['error']) && strpos(strtolower($hasil['error']['message'] ?? ''), 'high demand') !== false) {
+            if ($i < $maksimal_coba) { sleep(2); continue; }
             else { return ['error' => ['message' => 'Server Gemini penuh.']]; }
         }
         return $hasil;
@@ -170,34 +194,42 @@ function kirim_ke_gemini($url, $prompt, $maksimal_coba = 2) {
 // FUNGSI HELPER 2: OLLAMA (AI LOKAL)
 // ==========================================
 function kirim_ke_ollama($prompt, $model = 'llama3.2') {
-    $url = 'http://127.0.0.1:11434/api/generate';
+    $url = 'http://localhost:11434/api/generate';
     $data = [
         "model" => $model,
         "prompt" => $prompt,
         "stream" => false,
-        "keep_alive" => "30m", 
+        "keep_alive" => "30m",
         "options" => [
-            "temperature" => 0.2, 
-            "num_ctx" => 2048,    
-            "num_predict" => 250  
+            "temperature" => 0.2,
+            "num_ctx" => 2048,
+            "num_predict" => 250
         ]
     ];
-    
+
     $ch = curl_init($url);
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
     curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
     curl_setopt($ch, CURLOPT_POST, true);
     curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($data));
+    if (defined('CURLOPT_IPRESOLVE') && defined('CURL_IPRESOLVE_V4')) {
+        @curl_setopt($ch, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4);
+    }
     curl_setopt($ch, CURLOPT_TIMEOUT, 60);
-    
+
     $response = curl_exec($ch);
     $curl_err = curl_error($ch);
     curl_close($ch);
-    
+
     if ($curl_err) {
-        return ['error' => ['message' => 'Ollama tidak merespons. Pastikan aplikasi Ollama berjalan! Error: ' . $curl_err]];
+        return ['error' => ['message' => 'Ollama tidak merespons. Error: ' . $curl_err]];
     }
-    
-    return json_decode($response, true);
+
+    $decoded = json_decode($response, true);
+    if (!is_array($decoded)) {
+        return ['error' => ['message' => 'Respons Ollama bukan JSON: ' . substr((string)$response, 0, 200)]];
+    }
+
+    return $decoded;
 }
 ?>
